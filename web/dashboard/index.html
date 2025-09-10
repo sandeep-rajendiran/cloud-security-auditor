@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Security Auditor - Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .card-hover {
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .status-running {
+            background-color: #fbbf24;
+            animation: pulse 2s infinite;
+        }
+        .status-completed {
+            background-color: #10b981;
+        }
+        .status-failed {
+            background-color: #ef4444;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <header class="gradient-bg text-white shadow-lg">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center">
+                    <i class="fas fa-shield-alt text-3xl mr-3"></i>
+                    <h1 class="text-2xl font-bold">Cloud Security Auditor</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="text-sm opacity-75">Multi-Cloud Security Assessment Platform</span>
+                    <button id="refreshBtn" class="bg-white bg-opacity-20 hover:bg-opacity-30 px-4 py-2 rounded-lg transition-colors">
+                        <i class="fas fa-sync-alt mr-2"></i>Refresh
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-6 py-8">
+        <!-- Status Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm">Total Findings</p>
+                        <p class="text-3xl font-bold text-gray-800" id="totalFindings">0</p>
+                    </div>
+                    <div class="bg-blue-100 rounded-full p-3">
+                        <i class="fas fa-search text-blue-600 text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm">Critical Issues</p>
+                        <p class="text-3xl font-bold text-red-600" id="criticalFindings">0</p>
+                    </div>
+                    <div class="bg-red-100 rounded-full p-3">
+                        <i class="fas fa-exclamation-triangle text-red-600 text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm">Security Score</p>
+                        <p class="text-3xl font-bold text-green-600" id="securityScore">0%</p>
+                    </div>
+                    <div class="bg-green-100 rounded-full p-3">
+                        <i class="fas fa-shield-alt text-green-600 text-xl"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm">Resources Scanned</p>
+                        <p class="text-3xl font-bold text-purple-600" id="resourcesScanned">0</p>
+                    </div>
+                    <div class="bg-purple-100 rounded-full p-3">
+                        <i class="fas fa-cloud text-purple-600 text-xl"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">
+                <i class="fas fa-rocket mr-2"></i>Quick Actions
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button id="startAssessmentBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg transition-colors">
+                    <i class="fas fa-play mr-2"></i>Start Assessment
+                </button>
+                <button id="viewReportsBtn" class="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg transition-colors">
+                    <i class="fas fa-file-alt mr-2"></i>View Reports
+                </button>
+                <button id="remediateBtn" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-lg transition-colors">
+                    <i class="fas fa-wrench mr-2"></i>Auto Remediate
+                </button>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- Findings by Severity -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">
+                    <i class="fas fa-chart-pie mr-2"></i>Findings by Severity
+                </h3>
+                <canvas id="severityChart" width="400" height="200"></canvas>
+            </div>
+
+            <!-- Findings by Provider -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">
+                    <i class="fas fa-chart-bar mr-2"></i>Findings by Provider
+                </h3>
+                <canvas id="providerChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Recent Assessments and Active Scans -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Recent Assessments -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">
+                    <i class="fas fa-history mr-2"></i>Recent Assessments
+                </h3>
+                <div id="recentAssessments" class="space-y-3">
+                    <!-- Will be populated by JavaScript -->
+                </div>
+            </div>
+
+            <!-- Active Scans -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">
+                    <i class="fas fa-tasks mr-2"></i>Active Scans
+                </h3>
+                <div id="activeScans" class="space-y-3">
+                    <!-- Will be populated by JavaScript -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Findings -->
+        <div class="bg-white rounded-lg shadow-md p-6 mt-8">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">
+                <i class="fas fa-exclamation-circle mr-2"></i>Top Security Findings
+            </h3>
+            <div class="overflow-x-auto">
+                <table class="min-w-full table-auto">
+                    <thead>
+                        <tr class="bg-gray-50">
+                            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">Severity</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">Finding</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">Resource</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">Provider</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">Status</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="findingsTable" class="divide-y divide-gray-200">
+                        <!-- Will be populated by JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal for Assessment Configuration -->
+    <div id="assessmentModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl p-8 m-4 max-w-md w-full">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">Start New Assessment</h3>
+            <form id="assessmentForm">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Cloud Providers</label>
+                    <div class="space-y-2">
+                        <label class="flex items-center">
+                            <input type="checkbox" name="providers" value="aws" class="mr-2" checked>
+                            <i class="fab fa-aws mr-2"></i>Amazon Web Services
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="providers" value="azure" class="mr-2">
+                            <i class="fab fa-microsoft mr-2"></i>Microsoft Azure
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="providers" value="gcp" class="mr-2">
+                            <i class="fab fa-google mr-2"></i>Google Cloud Platform
+                        </label>
+                    </div>
+                </div>
+                <div class="mb-6">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Assessment Type</label>
+                    <select name="assessmentType" class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                        <option value="full">Full Security Assessment</option>
+                        <option value="quick">Quick Scan</option>
+                        <option value="compliance">Compliance Check</option>
+                    </select>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" id="cancelAssessment" class="px-4 py-2 text-gray-600 hover:text-gray-800">Cancel</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg">Start Assessment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeDashboard();
+            setupEventListeners();
+            loadDashboardData();
+        });
+
+        let severityChart, providerChart;
+
+        function initializeDashboard() {
+            // Initialize charts
+            const severityCtx = document.getElementById('severityChart').getContext('2d');
+            severityChart = new Chart(severityCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Critical', 'High', 'Medium', 'Low', 'Info'],
+                    datasets: [{
+                        data: [0, 0, 0, 0, 0],
+                        backgroundColor: ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6'],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+
+            const providerCtx = document.getElementById('providerChart').getContext('2d');
+            providerChart = new Chart(providerCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['AWS', 'Azure', 'GCP'],
+                    datasets: [{
+                        label: 'Findings',
+                        data: [0, 0, 0],
+                        backgroundColor: ['#ff9500', '#0078d4', '#4285f4'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function setupEventListeners() {
+            document.getElementById('refreshBtn').addEventListener('click', loadDashboardData);
+            document.getElementById('startAssessmentBtn').addEventListener('click', showAssessmentModal);
+            document.getElementById('viewReportsBtn').addEventListener('click', () => {
+                window.location.href = '/reports';
+            });
+            document.getElementById('remediateBtn').addEventListener('click', () => {
+                startRemediation();
+            });
+
+            // Modal events
+            document.getElementById('cancelAssessment').addEventListener('click', hideAssessmentModal);
+            document.getElementById('assessmentForm').addEventListener('submit', startAssessment);
+        }
+
+        function loadDashboardData() {
+            // Simulate loading data from API
+            updateMetrics({
+                totalFindings: 42,
+                criticalFindings: 3,
+                securityScore: 78.5,
+                resourcesScanned: 156
+            });
+
+            updateCharts({
+                severity: {
+                    critical: 3,
+                    high: 8,
+                    medium: 15,
+                    low: 12,
+                    info: 4
+                },
+                provider: {
+                    aws: 25,
+                    azure: 12,
+                    gcp: 5
+                }
+            });
+
+            updateRecentAssessments([
+                {
+                    id: 'assessment-1',
+                    timestamp: new Date(Date.now() - 1000 * 60 * 30),
+                    status: 'completed',
+                    findings: 42,
+                    score: 78.5
+                },
+                {
+                    id: 'assessment-2',
+                    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2),
+                    status: 'completed',
+                    findings: 38,
+                    score: 82.1
+                }
+            ]);
+
+            updateActiveScans([
+                {
+                    id: 'scan-1',
+                    type: 'AWS Full Scan',
+                    status: 'running',
+                    progress: 65
+                }
+            ]);
+
+            updateFindingsTable([
+                {
+                    severity: 'critical',
+                    title: 'S3 Bucket Publicly Accessible',
+                    resource: 'my-app-data-bucket',
+                    provider: 'AWS',
+                    status: 'open'
+                },
+                {
+                    severity: 'high',
+                    title: 'RDS Instance Not Encrypted',
+                    resource: 'prod-database',
+                    provider: 'AWS',
+                    status: 'open'
+                },
+                {
+                    severity: 'high',
+                    title: 'Security Group Allows SSH from 0.0.0.0/0',
+                    resource: 'sg-web-servers',
+                    provider: 'AWS',
+                    status: 'open'
+                }
+            ]);
+        }
+
+        function updateMetrics(metrics) {
+            document.getElementById('totalFindings').textContent = metrics.totalFindings;
+            document.getElementById('criticalFindings').textContent = metrics.criticalFindings;
+            document.getElementById('securityScore').textContent = metrics.securityScore + '%';
+            document.getElementById('resourcesScanned').textContent = metrics.resourcesScanned;
+        }
+
+        function updateCharts(data) {
+            // Update severity chart
+            severityChart.data.datasets[0].data = [
+                data.severity.critical,
+                data.severity.high,
+                data.severity.medium,
+                data.severity.low,
+                data.severity.info
+            ];
+            severityChart.update();
+
+            // Update provider chart
+            providerChart.data.datasets[0].data = [
+                data.provider.aws,
+                data.provider.azure,
+                data.provider.gcp
+            ];
+            providerChart.update();
+        }
+
+        function updateRecentAssessments(assessments) {
+            const container = document.getElementById('recentAssessments');
+            container.innerHTML = '';
+
+            assessments.forEach(assessment => {
+                const div = document.createElement('div');
+                div.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
+                div.innerHTML = `
+                    <div>
+                        <p class="font-medium text-gray-800">${assessment.id}</p>
+                        <p class="text-sm text-gray-600">${formatTimeAgo(assessment.timestamp)}</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="status-indicator status-${assessment.status}"></span>
+                        <span class="text-sm font-medium">${assessment.findings} findings</span>
+                        <p class="text-sm text-gray-600">${assessment.score}% score</p>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateActiveScans(scans) {
+            const container = document.getElementById('activeScans');
+            container.innerHTML = '';
+
+            if (scans.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-4">No active scans</p>';
+                return;
+            }
+
+            scans.forEach(scan => {
+                const div = document.createElement('div');
+                div.className = 'p-3 bg-gray-50 rounded-lg';
+                div.innerHTML = `
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="font-medium text-gray-800">${scan.type}</p>
+                        <span class="status-indicator status-${scan.status}"></span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-blue-600 h-2 rounded-full" style="width: ${scan.progress}%"></div>
+                    </div>
+                    <p class="text-sm text-gray-600 mt-1">${scan.progress}% complete</p>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateFindingsTable(findings) {
+            const tbody = document.getElementById('findingsTable');
+            tbody.innerHTML = '';
+
+            findings.forEach(finding => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-gray-50';
+                row.innerHTML = `
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getSeverityClass(finding.severity)}">
+                            ${finding.severity.toUpperCase()}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-900">${finding.title}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">${finding.resource}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">${finding.provider}</td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusClass(finding.status)}">
+                            ${finding.status.toUpperCase()}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3">
+                        <button class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                            <i class="fas fa-wrench mr-1"></i>Fix
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function getSeverityClass(severity) {
+            const classes = {
+                critical: 'bg-red-100 text-red-800',
+                high: 'bg-orange-100 text-orange-800',
+                medium: 'bg-yellow-100 text-yellow-800',
+                low: 'bg-green-100 text-green-800',
+                info: 'bg-blue-100 text-blue-800'
+            };
+            return classes[severity] || 'bg-gray-100 text-gray-800';
+        }
+
+        function getStatusClass(status) {
+            const classes = {
+                open: 'bg-red-100 text-red-800',
+                resolved: 'bg-green-100 text-green-800',
+                suppressed: 'bg-gray-100 text-gray-800'
+            };
+            return classes[status] || 'bg-gray-100 text-gray-800';
+        }
+
+        function formatTimeAgo(date) {
+            const now = new Date();
+            const diffInMinutes = Math.floor((now - date) / (1000 * 60));
+            
+            if (diffInMinutes < 60) {
+                return `${diffInMinutes} minutes ago`;
+            } else if (diffInMinutes < 24 * 60) {
+                const hours = Math.floor(diffInMinutes / 60);
+                return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+            } else {
+                const days = Math.floor(diffInMinutes / (24 * 60));
+                return `${days} day${days > 1 ? 's' : ''} ago`;
+            }
+        }
+
+        function showAssessmentModal() {
+            document.getElementById('assessmentModal').classList.remove('hidden');
+            document.getElementById('assessmentModal').classList.add('flex');
+        }
+
+        function hideAssessmentModal() {
+            document.getElementById('assessmentModal').classList.add('hidden');
+            document.getElementById('assessmentModal').classList.remove('flex');
+        }
+
+        function startAssessment(event) {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const providers = formData.getAll('providers');
+            const assessmentType = formData.get('assessmentType');
+
+            console.log('Starting assessment:', { providers, assessmentType });
+            
+            // Simulate API call
+            hideAssessmentModal();
+            showNotification('Assessment started successfully!', 'success');
+            
+            // Refresh data after a delay
+            setTimeout(loadDashboardData, 2000);
+        }
+
+        function startRemediation() {
+            if (confirm('Start automated remediation for high and critical findings?')) {
+                showNotification('Remediation started!', 'info');
+                // Simulate remediation process
+                setTimeout(() => {
+                    showNotification('Remediation completed! 5 issues fixed.', 'success');
+                    loadDashboardData();
+                }, 5000);
+            }
+        }
+
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg max-w-sm ${getNotificationClass(type)}`;
+            notification.innerHTML = `
+                <div class="flex items-center">
+                    <i class="fas fa-${getNotificationIcon(type)} mr-3"></i>
+                    <span>${message}</span>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-lg">&times;</button>
+                </div>
+            `;
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                if (notification.parentElement) {
+                    notification.remove();
+                }
+            }, 5000);
+        }
+
+        function getNotificationClass(type) {
+            const classes = {
+                success: 'bg-green-500 text-white',
+                error: 'bg-red-500 text-white',
+                warning: 'bg-yellow-500 text-white',
+                info: 'bg-blue-500 text-white'
+            };
+            return classes[type] || classes.info;
+        }
+
+        function getNotificationIcon(type) {
+            const icons = {
+                success: 'check-circle',
+                error: 'exclamation-circle',
+                warning: 'exclamation-triangle',
+                info: 'info-circle'
+            };
+            return icons[type] || icons.info;
+        }
+
+        // Auto-refresh every 30 seconds
+        setInterval(loadDashboardData, 30000);
+    </script>
+</body>
+</html>

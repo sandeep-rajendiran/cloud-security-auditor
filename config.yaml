@@ -1,0 +1,130 @@
+environment: development
+log_level: info
+
+server:
+  host: 0.0.0.0
+  port: 8080
+  read_timeout: 30
+  write_timeout: 30
+  tls_enabled: false
+
+aws:
+  profile: default
+  region: us-east-1
+  regions:
+    - us-east-1
+    - us-west-2
+    - eu-west-1
+  max_retries: 3
+  request_timeout: 30
+  include_services:
+    - ec2
+    - s3
+    - iam
+    - cloudtrail
+    - cloudformation
+    - rds
+    - lambda
+    - ecs
+    - eks
+    - vpc
+    - elasticloadbalancing
+    - autoscaling
+    - cloudwatch
+    - kms
+    - sns
+    - sqs
+
+azure:
+  subscription_id: ""
+  tenant_id: ""
+  client_id: ""
+  client_secret: ""
+  locations:
+    - eastus
+    - westus2
+    - centralus
+    - northeurope
+  resource_groups: []
+  include_services:
+    - virtualmachines
+    - storageaccounts
+    - keyvault
+    - sqlservers
+    - networkinterfaces
+    - networksecuritygroups
+    - virtualnetworks
+    - loadbalancers
+    - publicipaddresses
+
+gcp:
+  project_id: ""
+  service_account_file: ""
+  service_account_key: ""
+  regions:
+    - us-central1
+    - us-east1
+    - us-west1
+    - europe-west1
+  include_services:
+    - compute
+    - storage
+    - cloudsql
+    - iam
+    - kubernetes
+    - functions
+    - vpc
+    - dns
+    - monitoring
+    - logging
+
+assessment:
+  max_concurrency: 10
+  timeout: 300
+  retry_attempts: 3
+  severity_levels:
+    - critical
+    - high
+    - medium
+    - low
+    - info
+  compliance_frameworks:
+    - CIS
+    - NIST
+    - ISO27001
+    - SOC2
+    - PCI-DSS
+    - HIPAA
+  custom_rules: []
+
+reporting:
+  output_directory: ./reports
+  supported_formats:
+    - json
+    - yaml
+    - html
+    - pdf
+    - csv
+  include_raw: false
+  compress_output: true
+  retention_days: 30
+  templates:
+    executive: templates/executive.html
+    technical: templates/technical.html
+    compliance: templates/compliance.html
+
+remediation:
+  dry_run_default: true
+  auto_approve: false
+  severity_threshold: high
+  backup_enabled: true
+  backup_directory: ./backups
+  exclude_resources: []
+  terraform_binary: terraform
+  ansible_binary: ansible-playbook
+  custom_playbooks:
+    aws_s3_security: ansible/playbooks/aws-s3-security.yml
+    aws_ec2_security: ansible/playbooks/aws-ec2-security.yml
+    aws_iam_security: ansible/playbooks/aws-iam-security.yml
+    azure_vm_security: ansible/playbooks/azure-vm-security.yml
+    gcp_compute_security: ansible/playbooks/gcp-compute-security.yml
