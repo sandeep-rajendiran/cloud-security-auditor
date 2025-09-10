@@ -53,6 +53,40 @@ output "iam_password_policy_enabled" {
   value       = var.enable_password_policy
 }
 
+output "guardduty_detector_id" {
+  description = "GuardDuty detector ID"
+  value       = var.enable_guardduty ? aws_guardduty_detector.security_detector[0].id : null
+}
+
+output "guardduty_s3_bucket" {
+  description = "S3 bucket name for GuardDuty findings"
+  value       = var.enable_guardduty ? aws_s3_bucket.guardduty_findings[0].bucket : null
+}
+
+output "guardduty_kms_key_id" {
+  description = "KMS key ID for GuardDuty encryption"
+  value       = var.enable_guardduty ? aws_kms_key.guardduty[0].key_id : null
+}
+
+output "security_hub_arn" {
+  description = "Security Hub ARN"
+  value       = var.enable_security_hub ? aws_securityhub_account.security_hub[0].arn : null
+}
+
+output "security_hub_enabled_standards" {
+  description = "List of enabled Security Hub standards"
+  value       = var.enable_security_hub ? var.security_hub_standards : []
+}
+
+output "security_hub_insights" {
+  description = "Security Hub custom insights"
+  value = var.enable_security_hub ? {
+    critical_findings      = aws_securityhub_insight.critical_findings[0].arn
+    high_findings_by_service = aws_securityhub_insight.high_findings_by_service[0].arn
+    compliance_failures    = aws_securityhub_insight.compliance_failures[0].arn
+  } : {}
+}
+
 output "security_baseline_summary" {
   description = "Summary of security baseline configuration"
   value = {
@@ -61,6 +95,8 @@ output "security_baseline_summary" {
     password_policy_enabled = var.enable_password_policy
     secure_sg_created       = var.create_secure_sg
     web_sg_created          = var.create_web_sg
+    guardduty_enabled       = var.enable_guardduty
+    security_hub_enabled    = var.enable_security_hub
     project_name            = var.project_name
     region                  = data.aws_region.current.name
     account_id              = data.aws_caller_identity.current.account_id

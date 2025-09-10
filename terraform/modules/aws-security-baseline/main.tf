@@ -398,6 +398,272 @@ resource "aws_iam_account_password_policy" "security_policy" {
   password_reuse_prevention      = var.password_policy.reuse_prevention
 }
 
+# GuardDuty threat detection
+resource "aws_guardduty_detector" "security_detector" {
+  count                        = var.enable_guardduty ? 1 : 0
+  enable                       = true
+  finding_publishing_frequency = "FIFTEEN_MINUTES"
+
+  datasources {
+    s3_logs {
+      enable = true
+    }
+    kubernetes {
+      audit_logs {
+        enable = true
+      }
+    }
+    malware_protection {
+      scan_ec2_instance_with_findings {
+        ebs_volumes {
+          enable = true
+        }
+      }
+    }
+  }
+
+  tags = var.tags
+}
+
+resource "aws_guardduty_publishing_destination" "security_destination" {
+  count          = var.enable_guardduty ? 1 : 0
+  detector_id    = aws_guardduty_detector.security_detector[0].id
+  destination_arn = aws_s3_bucket.guardduty_findings[0].arn
+  kms_key_arn    = aws_kms_key.guardduty[0].arn
+
+  depends_on = [aws_s3_bucket_policy.guardduty_findings]
+}
+
+# S3 bucket for GuardDuty findings
+resource "aws_s3_bucket" "guardduty_findings" {
+  count  = var.enable_guardduty ? 1 : 0
+  bucket = "${var.project_name}-guardduty-findings-${random_id.guardduty_bucket_suffix[0].hex}"
+
+  tags = var.tags
+}
+
+resource "random_id" "guardduty_bucket_suffix" {
+  count       = var.enable_guardduty ? 1 : 0
+  byte_length = 4
+}
+
+# S3 bucket encryption for GuardDuty
+resource "aws_s3_bucket_server_side_encryption_configuration" "guardduty_findings" {
+  count  = var.enable_guardduty ? 1 : 0
+  bucket = aws_s3_bucket.guardduty_findings[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.guardduty[0].arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+# S3 bucket public access block for GuardDuty
+resource "aws_s3_bucket_public_access_block" "guardduty_findings" {
+  count  = var.enable_guardduty ? 1 : 0
+  bucket = aws_s3_bucket.guardduty_findings[0].id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# S3 bucket policy for GuardDuty
+resource "aws_s3_bucket_policy" "guardduty_findings" {
+  count  = var.enable_guardduty ? 1 : 0
+  bucket = aws_s3_bucket.guardduty_findings[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Allow GuardDuty to use the getBucketLocation operation"
+        Effect = "Allow"
+        Principal = {
+          Service = "guardduty.amazonaws.com"
+        }
+        Action   = "s3:GetBucketLocation"
+        Resource = aws_s3_bucket.guardduty_findings[0].arn
+        Condition = {
+          StringEquals = {
+            "AWS:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      },
+      {
+        Sid    = "Allow GuardDuty to upload objects to the bucket"
+        Effect = "Allow"
+        Principal = {
+          Service = "guardduty.amazonaws.com"
+        }
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.guardduty_findings[0].arn}/*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      },
+      {
+        Sid    = "Deny unSecure connections"
+        Effect = "Deny"
+        Principal = "*"
+        Action = "s3:*"
+        Resource = [
+          aws_s3_bucket.guardduty_findings[0].arn,
+          "${aws_s3_bucket.guardduty_findings[0].arn}/*"
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport" = "false"
+          }
+        }
+      }
+    ]
+  })
+}
+
+# KMS key for GuardDuty
+resource "aws_kms_key" "guardduty" {
+  count                   = var.enable_guardduty ? 1 : 0
+  description             = "KMS key for GuardDuty findings encryption"
+  deletion_window_in_days = var.kms_key_deletion_window
+  enable_key_rotation     = var.enable_kms_key_rotation
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      },
+      {
+        Sid    = "Allow GuardDuty to encrypt findings"
+        Effect = "Allow"
+        Principal = {
+          Service = "guardduty.amazonaws.com"
+        }
+        Action = [
+          "kms:GenerateDataKey*",
+          "kms:DescribeKey"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      }
+    ]
+  })
+
+  tags = var.tags
+}
+
+resource "aws_kms_alias" "guardduty" {
+  count         = var.enable_guardduty ? 1 : 0
+  name          = "alias/${var.project_name}-guardduty"
+  target_key_id = aws_kms_key.guardduty[0].key_id
+}
+
+# Security Hub
+resource "aws_securityhub_account" "security_hub" {
+  count                    = var.enable_security_hub ? 1 : 0
+  enable_default_standards = true
+  
+  control_finding_generator = "SECURITY_CONTROL"
+  auto_enable_controls      = true
+}
+
+# Security Hub standards subscriptions
+resource "aws_securityhub_standards_subscription" "security_standards" {
+  count         = var.enable_security_hub ? length(var.security_hub_standards) : 0
+  standards_arn = "arn:aws:securityhub:::ruleset/finding-format/${var.security_hub_standards[count.index]}/v/1.2.0"
+  
+  depends_on = [aws_securityhub_account.security_hub]
+}
+
+# Security Hub product subscriptions (enable GuardDuty integration)
+resource "aws_securityhub_product_subscription" "guardduty" {
+  count       = var.enable_security_hub && var.enable_guardduty ? 1 : 0
+  product_arn = "arn:aws:securityhub:${data.aws_region.current.name}::product/aws/guardduty"
+  
+  depends_on = [
+    aws_securityhub_account.security_hub,
+    aws_guardduty_detector.security_detector
+  ]
+}
+
+# Security Hub custom insights
+resource "aws_securityhub_insight" "critical_findings" {
+  count = var.enable_security_hub ? 1 : 0
+  
+  filters {
+    severity_label {
+      comparison = "EQUALS"
+      value      = "CRITICAL"
+    }
+    record_state {
+      comparison = "EQUALS"
+      value      = "ACTIVE"
+    }
+  }
+
+  group_by_attribute = "ResourceType"
+  name               = "${var.project_name}-critical-findings"
+
+  depends_on = [aws_securityhub_account.security_hub]
+}
+
+resource "aws_securityhub_insight" "high_findings_by_service" {
+  count = var.enable_security_hub ? 1 : 0
+  
+  filters {
+    severity_label {
+      comparison = "EQUALS"
+      value      = "HIGH"
+    }
+    record_state {
+      comparison = "EQUALS"
+      value      = "ACTIVE"
+    }
+  }
+
+  group_by_attribute = "ProductName"
+  name               = "${var.project_name}-high-findings-by-service"
+
+  depends_on = [aws_securityhub_account.security_hub]
+}
+
+resource "aws_securityhub_insight" "compliance_failures" {
+  count = var.enable_security_hub ? 1 : 0
+  
+  filters {
+    compliance_status {
+      comparison = "EQUALS"
+      value      = "FAILED"
+    }
+    record_state {
+      comparison = "EQUALS"
+      value      = "ACTIVE"
+    }
+  }
+
+  group_by_attribute = "ComplianceSecurityControlId"
+  name               = "${var.project_name}-compliance-failures"
+
+  depends_on = [aws_securityhub_account.security_hub]
+}
+
 # Data sources
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
